@@ -1,0 +1,56 @@
+{
+  "collection": "MyExpoApp",
+  "modes": ["dark"],
+  "source": "src/constants/colors.ts",
+  "variables": {
+    "color/deep-green": { "type": "color", "value": "#385C2B" },
+    "color/soft-green": { "type": "color", "value": "#598547" },
+    "color/gray-green": { "type": "color", "value": "#D9D9D9" },
+    "color/cream": { "type": "color", "value": "#F5E8CF" },
+    "color/brown": { "type": "color", "value": "#8B6F4E" },
+    "color/background": { "type": "color", "value": "#385C2B" },
+    "color/background-secondary": { "type": "color", "value": "#456B35" },
+    "color/card": { "type": "color", "value": "#D9D9D9" },
+    "color/card-muted": { "type": "color", "value": "#456B35" },
+    "color/divider": { "type": "color", "value": "#D9D9D9" },
+    "color/text-primary": { "type": "color", "value": "#F6F0E6" },
+    "color/text-secondary": { "type": "color", "value": "#B8B89D" },
+    "color/text-tertiary": { "type": "color", "value": "#9E9E84" },
+    "color/text-on-light": { "type": "color", "value": "#385C2B" },
+    "color/text-on-light-secondary": { "type": "color", "value": "#598547" },
+    "color/text-on-button": { "type": "color", "value": "#F6F0E6" },
+    "color/interactive": { "type": "color", "value": "#598547" },
+    "color/interactive-muted": { "type": "color", "value": "#4A6B3A" },
+    "color/accent": { "type": "color", "value": "#F5E8CF" },
+    "color/accent-brown": { "type": "color", "value": "#8B6F4E" },
+    "color/tab-bar/background": { "type": "color", "value": "#456B35" },
+    "color/tab/icon-inactive": { "type": "color", "value": "#B8B89D" },
+    "color/tab/icon-active": { "type": "color", "value": "#F6F0E6" },
+    "color/tab/label-inactive": { "type": "color", "value": "#9E9E84" },
+    "color/tab/label-active": { "type": "color", "value": "#F6F0E6" },
+    "color/tab/indicator": { "type": "color", "value": "#598547" },
+    "color/hotspot": { "type": "color", "value": "#8B6F4E" },
+    "color/decline": { "type": "color", "value": "#8B6F4E" },
+    "color/accept": { "type": "color", "value": "#598547" }
+  },
+  "components": [
+    {
+      "name": "TabBar",
+      "source": "src/components/TabBar/TabBar.tsx",
+      "spec": {
+        "height": 64,
+        "tabs": ["home", "activity", "schedule", "profile"],
+        "shape": "floating pill"
+      }
+    },
+    {
+      "name": "TabBarItem",
+      "source": "src/components/TabBar/TabBarItem.tsx",
+      "props": {
+        "tabKey": "home | activity | schedule | profile",
+        "label": "string",
+        "active": "boolean"
+      }
+    }
+  ]
+}

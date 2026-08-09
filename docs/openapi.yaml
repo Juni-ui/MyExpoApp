@@ -1,0 +1,972 @@
+openapi: 3.0.3
+info:
+  title: MyExpoApp · Diabetes Management API
+  version: 1.0.0
+  description: |
+    Backend API for the diabetes management app. Endpoints are grouped by the
+    UI page/feature that consumes them (Patient Overview, Schedule, Communication,
+    Settings). All authenticated endpoints require `Authorization: Bearer <token>`.
+
+    ### Response envelope
+    Success:
+    ```json
+    { "code": 0, "message": "ok", "data": { } }
+    ```
+    Error:
+    ```json
+    { "code": 400, "error": "VALIDATION_ERROR", "message": "...", "details": { } }
+    ```
+servers:
+  - url: http://localhost:3001
+    description: Local development
+
+tags:
+  - name: Auth
+  - name: Users
+  - name: Patients (Page 1 - Overview)
+  - name: Calendar & Tasks (Page 2 - Schedule)
+  - name: Communication (Page 3)
+  - name: Settings - Insulin Plan
+  - name: Settings - Physical Activity
+  - name: Settings - Meal Plan
+  - name: Settings - Time Settings
+  - name: Settings - Equipment
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Envelope:
+      type: object
+      properties:
+        code: { type: integer, example: 0 }
+        message: { type: string, example: ok }
+        data: {}
+
+    ErrorEnvelope:
+      type: object
+      properties:
+        code: { type: integer, example: 400 }
+        error: { type: string, example: VALIDATION_ERROR }
+        message: { type: string }
+        details: {}
+
+    AuthTokens:
+      type: object
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        token_type: { type: string, example: Bearer }
+        expires_in: { type: string, example: 7d }
+        user: { $ref: '#/components/schemas/User' }
+
+    User:
+      type: object
+      properties:
+        id: { type: string, example: usr_sandra }
+        email: { type: string, format: email }
+        name: { type: string }
+        phone: { type: string, nullable: true }
+        avatar_url: { type: string, nullable: true }
+        role: { type: string, enum: [parent, teacher, patient, doctor, admin] }
+        location: { type: string, nullable: true }
+
+    HealthRecord:
+      type: object
+      properties:
+        id: { type: string, example: rec_ab12cd34 }
+        patient_id: { type: string }
+        record_type:
+          type: string
+          enum: [blood_glucose, insulin_dosage, meal, exercise, symptoms, notes, oxygen, heart_rate, weight]
+        value: { type: number, nullable: true }
+        unit: { type: string, nullable: true }
+        notes: { type: string, nullable: true }
+        meta_json: { type: string, description: JSON-encoded extra fields }
+        recorded_at: { type: string, format: date-time }
+        created_by: { type: string, nullable: true }
+
+    CreateHealthRecordRequest:
+      type: object
+      required: [record_type]
+      properties:
+        record_type:
+          type: string
+          enum: [blood_glucose, insulin_dosage, meal, exercise, symptoms, notes, oxygen, heart_rate, weight]
+        value: { type: number, example: 184 }
+        unit: { type: string, example: mg/dL }
+        timestamp: { type: string, format: date-time }
+        notes: { type: string }
+        meta: { type: object, additionalProperties: true }
+
+    PatientDetail:
+      type: object
+      properties:
+        patient:
+          type: object
+          properties:
+            id: { type: string }
+            display_name: { type: string }
+            avatar_url: { type: string, nullable: true }
+        diabetes_type: { type: string, enum: [T1DM, T2DM, gestational, other] }
+        age: { type: integer }
+        birth_date: { type: string, format: date }
+        health_status: { type: string, enum: [stable, attention, critical, unknown] }
+        glucose_summary:
+          type: object
+          properties:
+            current: { type: number, nullable: true }
+            unit: { type: string }
+            updated_at: { type: string, format: date-time, nullable: true }
+            source: { type: string, enum: [cgm, manual], nullable: true }
+            target_min: { type: number }
+            target_max: { type: number }
+            avg_24h: { type: number, nullable: true }
+            min_24h: { type: number, nullable: true }
+            max_24h: { type: number, nullable: true }
+            readings_24h: { type: integer }
+        insulin_info:
+          type: object
+          properties:
+            target_units_today: { type: number }
+            done_units_today: { type: number }
+            progress_pct: { type: number }
+            active_plans:
+              type: array
+              items: { $ref: '#/components/schemas/InsulinPlan' }
+        body_metrics:
+          type: object
+          properties:
+            weight_lb: { type: number, nullable: true }
+            height_cm: { type: number, nullable: true }
+            oxygen_pct: { type: number, nullable: true }
+        recent_records:
+          type: array
+          items: { $ref: '#/components/schemas/HealthRecord' }
+
+    Task:
+      type: object
+      properties:
+        task_id: { type: string }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        due_date: { type: string, format: date-time }
+        status: { type: string, enum: [in_progress, completed, overdue, cancelled] }
+        reminder_time: { type: string, format: date-time, nullable: true }
+        related_patient: { type: string }
+        category: { type: string, nullable: true }
+        progress_pct: { type: number }
+
+    CreateTaskRequest:
+      type: object
+      required: [patient_id, title, due_date]
+      properties:
+        patient_id: { type: string }
+        title: { type: string }
+        description: { type: string }
+        due_date: { type: string, format: date-time }
+        reminder_time: { type: string, format: date-time }
+        category: { type: string }
+
+    CalendarResponse:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        week:
+          type: array
+          items: { type: string, format: date }
+        daily_records:
+          type: array
+          items: { $ref: '#/components/schemas/HealthRecord' }
+        glucose_measurements:
+          type: array
+          items: { $ref: '#/components/schemas/HealthRecord' }
+        appointments:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              title: { type: string }
+              starts_at: { type: string, format: date-time }
+              ends_at: { type: string, format: date-time, nullable: true }
+              location: { type: string, nullable: true }
+              notes: { type: string, nullable: true }
+        reminders:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              title: { type: string }
+              remind_at: { type: string, format: date-time }
+              channel: { type: string, enum: [app, sms, email, push] }
+              completed: { type: boolean }
+
+    StartCallRequest:
+      type: object
+      required: [caller_id, patient_id, phone_number]
+      properties:
+        caller_id: { type: string }
+        patient_id: { type: string }
+        phone_number: { type: string, example: '+4598765432' }
+
+    StartCallResponse:
+      type: object
+      properties:
+        call_id: { type: string }
+        status: { type: string, enum: [initiated, ringing, active, ended, declined, failed] }
+        dial_url: { type: string }
+        started_at: { type: string, format: date-time }
+
+    SendNotificationRequest:
+      type: object
+      required: [receiver_id, type, message]
+      properties:
+        receiver_id: { type: string }
+        type: { type: string, enum: [sms, app, email, push] }
+        message: { type: string }
+        scheduled_time: { type: string, format: date-time }
+        patient_id: { type: string }
+
+    Notification:
+      type: object
+      properties:
+        id: { type: string }
+        receiver_id: { type: string }
+        patient_id: { type: string, nullable: true }
+        type: { type: string, enum: [sms, app, email, push] }
+        message: { type: string }
+        scheduled_time: { type: string, format: date-time, nullable: true }
+        status: { type: string, enum: [queued, scheduled, sent, failed, cancelled] }
+        sent_at: { type: string, format: date-time, nullable: true }
+
+    Contact:
+      type: object
+      properties:
+        user_id: { type: string }
+        name: { type: string }
+        phone: { type: string, nullable: true }
+        avatar_url: { type: string, nullable: true }
+        role: { type: string }
+        relationship: { type: string }
+
+    InsulinPlan:
+      type: object
+      properties:
+        id: { type: string }
+        patient_id: { type: string }
+        insulin_type: { type: string }
+        dosage: { type: number }
+        unit: { type: string }
+        frequency: { type: string }
+        time_schedule: { type: string }
+        target_glucose_min: { type: number, nullable: true }
+        target_glucose_max: { type: number, nullable: true }
+        meal_slot: { type: string, nullable: true }
+        active: { type: boolean }
+
+    CreateInsulinPlanRequest:
+      type: object
+      required: [patient_id, insulin_type, dosage, frequency, time_schedule]
+      properties:
+        patient_id: { type: string }
+        insulin_type: { type: string, example: Rapid-acting (NovoRapid) }
+        dosage: { type: number, example: 3.0 }
+        unit: { type: string, default: U }
+        frequency: { type: string, example: with meals }
+        time_schedule: { type: string, example: '07:30,12:00,18:30' }
+        target_glucose_range:
+          type: object
+          properties:
+            min: { type: number }
+            max: { type: number }
+        meal_slot:
+          type: string
+          enum: [breakfast, lunch, dinner, snack, basal, correction]
+
+    Activity:
+      type: object
+      properties:
+        id: { type: string }
+        patient_id: { type: string }
+        activity_type: { type: string }
+        duration_minutes: { type: integer }
+        date: { type: string, format: date }
+        calories: { type: number, nullable: true }
+        heart_rate: { type: integer, nullable: true }
+        frequency: { type: string, nullable: true }
+        notes: { type: string, nullable: true }
+
+    CreateActivityRequest:
+      type: object
+      required: [patient_id, activity_type, duration, date]
+      properties:
+        patient_id: { type: string }
+        activity_type: { type: string, example: walk }
+        duration: { type: number, example: 30 }
+        date: { type: string, format: date }
+        calories: { type: number }
+        heart_rate: { type: number }
+        frequency: { type: string }
+        notes: { type: string }
+
+    MealPlan:
+      type: object
+      properties:
+        id: { type: string }
+        patient_id: { type: string }
+        meal_type: { type: string, enum: [breakfast, lunch, dinner, snack] }
+        carbs_g: { type: number }
+        calories: { type: number, nullable: true }
+        sugar_g: { type: number, nullable: true }
+        reminder_time: { type: string, nullable: true }
+        date: { type: string, nullable: true }
+        notes: { type: string, nullable: true }
+
+    CreateMealPlanRequest:
+      type: object
+      required: [patient_id, meal_type, carbs]
+      properties:
+        patient_id: { type: string }
+        meal_type: { type: string, enum: [breakfast, lunch, dinner, snack] }
+        carbs: { type: number, example: 45 }
+        calories: { type: number }
+        sugar: { type: number }
+        reminder_time: { type: string, example: '07:30' }
+        date: { type: string, format: date }
+        notes: { type: string }
+
+    PatientSchedule:
+      type: object
+      properties:
+        patient_id: { type: string }
+        reminder_times: { type: array, items: { type: string } }
+        medication_times: { type: array, items: { type: string } }
+        meal_times: { type: array, items: { type: string } }
+        glucose_check_times: { type: array, items: { type: string } }
+        quiet_hours:
+          type: array
+          items:
+            type: object
+            properties:
+              start: { type: string }
+              end: { type: string }
+
+    Device:
+      type: object
+      properties:
+        id: { type: string }
+        patient_id: { type: string }
+        device_type: { type: string, enum: [cgm, insulin_pen, smartwatch, pump, glucometer, other] }
+        device_name: { type: string }
+        connection_status: { type: string, enum: [connected, disconnected, pairing, error] }
+        last_sync_time: { type: string, format: date-time, nullable: true }
+        data_source: { type: string, nullable: true }
+
+    ConnectDeviceRequest:
+      type: object
+      required: [patient_id, device_type, device_name]
+      properties:
+        patient_id: { type: string }
+        device_type: { type: string, enum: [cgm, insulin_pen, smartwatch, pump, glucometer, other] }
+        device_name: { type: string, example: Dexcom G7 }
+        data_source: { type: string, example: dexcom }
+
+security:
+  - bearerAuth: []
+
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new user (parent/teacher/patient/doctor)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, name]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                name: { type: string }
+                phone: { type: string }
+                role: { type: string, enum: [parent, teacher, patient, doctor] }
+      responses:
+        '201':
+          description: Registered
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties: { data: { $ref: '#/components/schemas/AuthTokens' } }
+        '409': { description: Email already registered }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Login with email + password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties: { data: { $ref: '#/components/schemas/AuthTokens' } }
+        '401': { description: Invalid credentials }
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Exchange a refresh token for a new access token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties: { refresh_token: { type: string } }
+      responses:
+        '200': { description: New access token issued }
+        '401': { description: Invalid/expired refresh token }
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Get the currently authenticated user
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties: { data: { $ref: '#/components/schemas/User' } }
+
+  /users/{id}:
+    get:
+      tags: [Users]
+      summary: Get account settings (Settings → Account Settings)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: User profile }
+        '403': { description: Cannot view another user's account }
+    put:
+      tags: [Users]
+      summary: Update account settings (name/email/phone/avatar/password)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                phone: { type: string }
+                avatar_url: { type: string, format: uri }
+                location: { type: string }
+                password: { type: string, minLength: 8 }
+      responses:
+        '200': { description: Updated user }
+        '409': { description: Email already in use }
+
+  /users/{id}/settings-home:
+    get:
+      tags: [Users]
+      summary: Aggregate for the Settings landing page (profile + metrics + menu)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Settings home aggregate }
+
+  /patients/{patient_id}:
+    get:
+      tags: [Patients (Page 1 - Overview)]
+      summary: Full patient detail (Page 1 — avatar arrow button)
+      description: >
+        Returns base info, diabetes type, age, glucose summary (current +
+        24h stats), insulin plan progress, body metrics, and recent records.
+      parameters:
+        - { name: patient_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Patient detail
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties: { data: { $ref: '#/components/schemas/PatientDetail' } }
+        '403': { description: No access to this patient }
+        '404': { description: Patient not found }
+
+  /patients/{patient_id}/records:
+    get:
+      tags: [Patients (Page 1 - Overview)]
+      summary: List/filter health records for a patient
+      parameters:
+        - { name: patient_id, in: path, required: true, schema: { type: string } }
+        - name: record_type
+          in: query
+          schema:
+            type: string
+            enum: [blood_glucose, insulin_dosage, meal, exercise, symptoms, notes, oxygen, heart_rate, weight]
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: limit, in: query, schema: { type: integer, default: 50, maximum: 200 } }
+      responses:
+        '200':
+          description: Records list
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/HealthRecord' }
+    post:
+      tags: [Patients (Page 1 - Overview)]
+      summary: Add a new health record (Page 1 — "+" button)
+      description: >
+        Supports blood_glucose, insulin_dosage, meal, exercise, symptoms,
+        notes and other vitals in one unified endpoint.
+      parameters:
+        - { name: patient_id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateHealthRecordRequest' }
+      responses:
+        '201':
+          description: Record created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties: { data: { $ref: '#/components/schemas/HealthRecord' } }
+        '400': { description: Missing required value for record type }
+
+  /calendar/{patient_id}:
+    get:
+      tags: [Calendar & Tasks (Page 2 - Schedule)]
+      summary: Full calendar day view (Page 2 — tap date header)
+      parameters:
+        - { name: patient_id, in: path, required: true, schema: { type: string } }
+        - { name: date, in: query, schema: { type: string, format: date }, description: Defaults to today }
+      responses:
+        '200':
+          description: Calendar day data
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties: { data: { $ref: '#/components/schemas/CalendarResponse' } }
+
+  /schedule/timeline:
+    get:
+      tags: [Calendar & Tasks (Page 2 - Schedule)]
+      summary: Journal-style timeline feed shown on the Schedule tab
+      parameters:
+        - { name: patient_id, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Timeline entries }
+
+  /tasks:
+    get:
+      tags: [Calendar & Tasks (Page 2 - Schedule)]
+      summary: List tasks filtered by status (Page 2 — status tabs)
+      parameters:
+        - { name: patient_id, in: query, required: true, schema: { type: string } }
+        - name: status
+          in: query
+          schema: { type: string, enum: [in_progress, completed, all], default: all }
+          description: '"All Due" tab maps to status=all'
+      responses:
+        '200':
+          description: Tasks list
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Task' }
+    post:
+      tags: [Calendar & Tasks (Page 2 - Schedule)]
+      summary: Create a new task/reminder for a patient
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTaskRequest' }
+      responses:
+        '201': { description: Task created }
+
+  /tasks/{task_id}:
+    patch:
+      tags: [Calendar & Tasks (Page 2 - Schedule)]
+      summary: Update task status/progress (e.g. mark completed)
+      parameters:
+        - { name: task_id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [in_progress, completed, overdue, cancelled] }
+                progress_pct: { type: number }
+                title: { type: string }
+                description: { type: string }
+                due_date: { type: string, format: date-time }
+                reminder_time: { type: string, format: date-time }
+      responses:
+        '200': { description: Task updated }
+        '404': { description: Task not found }
+
+  /contacts:
+    get:
+      tags: [Communication (Page 3)]
+      summary: List contacts bound to a patient (Page 3 contact list)
+      parameters:
+        - { name: patient_id, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Contacts
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Contact' }
+
+  /calls/start:
+    post:
+      tags: [Communication (Page 3)]
+      summary: Start a real phone/VoIP call (Page 3 — phone button)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StartCallRequest' }
+      responses:
+        '201':
+          description: Call initiated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties: { data: { $ref: '#/components/schemas/StartCallResponse' } }
+        '403': { description: caller_id does not match authenticated user }
+
+  /calls/{call_id}/end:
+    post:
+      tags: [Communication (Page 3)]
+      summary: End an active call
+      parameters:
+        - { name: call_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Call ended }
+
+  /notifications/send:
+    post:
+      tags: [Communication (Page 3)]
+      summary: Send a reminder to a contact (Page 3 — per-contact reminder button)
+      description: Supports SMS, in-app notification, email, and push. If `scheduled_time` is in the future, the notification is queued instead of dispatched immediately.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SendNotificationRequest' }
+      responses:
+        '201':
+          description: Notification created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties: { data: { $ref: '#/components/schemas/Notification' } }
+
+  /notifications:
+    get:
+      tags: [Communication (Page 3)]
+      summary: List notifications for a receiver (inbox)
+      parameters:
+        - { name: receiver_id, in: query, schema: { type: string }, description: Defaults to current user }
+      responses:
+        '200': { description: Notification list }
+
+  /insulin-plans/{patient_id}:
+    get:
+      tags: [Settings - Insulin Plan]
+      summary: List insulin plans (Settings → Insulin Plan)
+      parameters:
+        - { name: patient_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Insulin plans
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/InsulinPlan' }
+
+  /insulin-plans:
+    post:
+      tags: [Settings - Insulin Plan]
+      summary: Add a new insulin plan/dosage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateInsulinPlanRequest' }
+      responses:
+        '201': { description: Plan created }
+
+  /insulin-plans/{plan_id}:
+    put:
+      tags: [Settings - Insulin Plan]
+      summary: Modify an existing dosage/plan
+      parameters:
+        - { name: plan_id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dosage: { type: number }
+                frequency: { type: string }
+                time_schedule: { type: string }
+                insulin_type: { type: string }
+                active: { type: boolean }
+                target_glucose_range:
+                  type: object
+                  properties: { min: { type: number }, max: { type: number } }
+      responses:
+        '200': { description: Plan updated }
+        '404': { description: Plan not found }
+    delete:
+      tags: [Settings - Insulin Plan]
+      summary: Delete an insulin plan
+      parameters:
+        - { name: plan_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Plan deleted }
+
+  /activity/{patient_id}:
+    get:
+      tags: [Settings - Physical Activity]
+      summary: List activity records + weekly summary
+      parameters:
+        - { name: patient_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Activity records and summary }
+
+  /activity:
+    post:
+      tags: [Settings - Physical Activity]
+      summary: Log a new physical activity session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateActivityRequest' }
+      responses:
+        '201':
+          description: Activity created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties: { data: { $ref: '#/components/schemas/Activity' } }
+
+  /meal-plans/{patient_id}:
+    get:
+      tags: [Settings - Meal Plan]
+      summary: List meal plans (Settings → Meal Plan)
+      parameters:
+        - { name: patient_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Meal plans
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/MealPlan' }
+
+  /meal-plans:
+    post:
+      tags: [Settings - Meal Plan]
+      summary: Add a planned meal with carbs/calories/sugar + reminder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateMealPlanRequest' }
+      responses:
+        '201': { description: Meal plan created }
+
+  /schedule/{patient_id}:
+    get:
+      tags: [Settings - Time Settings]
+      summary: Get reminder/medication/meal/glucose-check times
+      parameters:
+        - { name: patient_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Patient schedule
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties: { data: { $ref: '#/components/schemas/PatientSchedule' } }
+    put:
+      tags: [Settings - Time Settings]
+      summary: Update reminder/medication/meal/glucose-check times
+      parameters:
+        - { name: patient_id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reminder_times: { type: array, items: { type: string } }
+                medication_times: { type: array, items: { type: string } }
+                meal_times: { type: array, items: { type: string } }
+                glucose_check_times: { type: array, items: { type: string } }
+                quiet_hours:
+                  type: array
+                  items:
+                    type: object
+                    properties: { start: { type: string }, end: { type: string } }
+      responses:
+        '200': { description: Schedule updated }
+
+  /devices/{patient_id}:
+    get:
+      tags: [Settings - Equipment]
+      summary: List connected devices (Settings → Equipment)
+      parameters:
+        - { name: patient_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Devices
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/Device' }
+
+  /devices/connect:
+    post:
+      tags: [Settings - Equipment]
+      summary: Pair a new smart device (glucose monitor / smartwatch / pump)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConnectDeviceRequest' }
+      responses:
+        '201':
+          description: Device pairing started
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties: { data: { $ref: '#/components/schemas/Device' } }
+
+  /devices/{device_id}/sync:
+    post:
+      tags: [Settings - Equipment]
+      summary: Manually trigger a data sync for a device
+      parameters:
+        - { name: device_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Device synced }
+
+  /devices/{device_id}:
+    delete:
+      tags: [Settings - Equipment]
+      summary: Unlink/remove a device
+      parameters:
+        - { name: device_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Device removed }

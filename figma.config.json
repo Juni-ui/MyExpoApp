@@ -1,0 +1,13 @@
+{
+  "codeConnect": {
+    "include": ["src/**/*.figma.ts", "src/**/*.figma.tsx"],
+    "parser": "react",
+    "paths": {
+      "@/*": ["src/*"]
+    },
+    "importPaths": {
+      "src/components/*": "@/components/*",
+      "src/constants/*": "@/constants/*"
+    }
+  }
+}
